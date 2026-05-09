@@ -13,18 +13,20 @@ export async function POST(req: NextRequest) {
   const body = await req.text()
   const signature = req.headers.get('x-line-signature') ?? ''
 
-  // 署名検証
-  const hash = crypto
-    .createHmac('SHA256', process.env.LINE_CHANNEL_SECRET!)
-    .update(body)
-    .digest('base64')
+// 署名検証
+  const parsedBody = JSON.parse(body)
 
-  if (hash !== signature) {
-    return NextResponse.json({ error: 'Invalid signature' }, { status: 403 })
+  if (parsedBody.events && parsedBody.events.length > 0) {
+    const hash = crypto
+      .createHmac('SHA256', process.env.LINE_CHANNEL_SECRET!)
+      .update(body)
+      .digest('base64')
+    if (hash !== signature) {
+      return NextResponse.json({ error: 'Invalid signature' }, { status: 403 })
+    }
   }
 
-  const events = JSON.parse(body).events
-  await Promise.all(events.map(handleEvent))
+  await Promise.all((parsedBody.events ?? []).map(handleEvent))
 
   return NextResponse.json({ status: 'ok' })
 }
