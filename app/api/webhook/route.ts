@@ -60,11 +60,11 @@ async function handleEvent(event: any) {
   })
 
   // Redisに保存
-  const key = `chat:${userId}:${Date.now()}`
-  await redis.set(key, {
-    timestamp: new Date().toISOString(),
-    userId,
-    input: userText,
-    output: replyText,
-  })
+  //const key = `chat:${userId}:${Date.now()}`
+  //await redis.set(key, {
+  //timestamp: new Date().toISOString(),
+  //userId,
+  //input: userText,
+  //output: replyText,
+  //})
 }
