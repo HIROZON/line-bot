@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { Client, WebhookEvent } from '@line/bot-sdk'
 import Anthropic from '@anthropic-ai/sdk'
-import { kv } from '@vercel/kv'
+import { Redis } from '@upstash/redis'
 import crypto from 'crypto'
 
-const lineClient = new Client({
-  channelAccessToken: process.env.LINE_CHANNEL_ACCESS_TOKEN!,
-})
 const anthropic = new Anthropic()
+const redis = new Redis({
+  url: process.env.KV_REST_API_URL!,
+  token: process.env.KV_REST_API_TOKEN!,
+})
 
 export async function POST(req: NextRequest) {
   const body = await req.text()
@@ -23,19 +23,20 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid signature' }, { status: 403 })
   }
 
-  const events: WebhookEvent[] = JSON.parse(body).events
+  const events = JSON.parse(body).events
   await Promise.all(events.map(handleEvent))
 
   return NextResponse.json({ status: 'ok' })
 }
 
-async function handleEvent(event: WebhookEvent) {
+async function handleEvent(event: any) {
   if (event.type !== 'message' || event.message.type !== 'text') return
 
-  const userId = event.source.userId ?? 'unknown'
+  const userId = event.source?.userId ?? 'unknown'
   const userText = event.message.text
+  const replyToken = event.replyToken
 
-  // Claude API で返答生成
+  // Claude APIで返答生成
   const response = await anthropic.messages.create({
     model: 'claude-sonnet-4-20250514',
     max_tokens: 1024,
@@ -43,15 +44,22 @@ async function handleEvent(event: WebhookEvent) {
   })
   const replyText = (response.content[0] as { type: 'text'; text: string }).text
 
-  // LINE に返信
-  await lineClient.replyMessage(event.replyToken, {
-    type: 'text',
-    text: replyText,
+  // LINEに返信
+  await fetch('https://api.line.me/v2/bot/message/reply', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${process.env.LINE_CHANNEL_ACCESS_TOKEN}`,
+    },
+    body: JSON.stringify({
+      replyToken,
+      messages: [{ type: 'text', text: replyText }],
+    }),
   })
 
-  // Vercel KV に保存
+  // Redisに保存
   const key = `chat:${userId}:${Date.now()}`
-  await kv.set(key, {
+  await redis.set(key, {
     timestamp: new Date().toISOString(),
     userId,
     input: userText,
