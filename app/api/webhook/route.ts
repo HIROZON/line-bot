@@ -40,7 +40,7 @@ async function handleEvent(event: any) {
 
   // Claude APIで返答生成
   const response = await anthropic.messages.create({
-    model: 'claude-sonnet-4-20250514',
+    model: 'claude-sonnet-4-5',
     max_tokens: 1024,
     messages: [{ role: 'user', content: userText }],
   })
